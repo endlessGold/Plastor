@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# 추적(docs/추적_체계.md): R-017
+# 추적(docs/추적_체계.md): R-017, R-122
 """3D 모델 검사(harness/model_check.py) 자체 시험. 정답을 아는 해석적 도형으로 진단이 맞게 갈리는지 본다.
 실행: python tests/selftest_model.py (끝 코드 0 = PASS)"""
 import os

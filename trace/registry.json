@@ -934,14 +934,17 @@
   "근거": "조사_색인 '이미 하네스에 들어간 조사' 표: 3DCodeBench(떠 있는 조각) → 합친 메시 몸 수 검사, 부위 박기, 결과 들소 5조각→1. 자유조사 4절: 반증 조건 불필요한 순수 검사 추가라 비용이 작다.",
   "다시_볼_조건": null,
   "자리": "수정_기록 29",
+  "설계": [
+   "docs/설계_러스트.md"
+  ],
   "구현": [
-   "harness/model_check.py",
    "rust/src/score.rs"
   ],
   "시험": [
-   "tests/selftest_model.py"
+   "tests/selftest_model.py",
+   "tests/selftest_score_topology.py"
   ],
-  "구현_근거": "harness/model_check.py 의 merged_check(167행: 몸 수·닫힘·오일러)와 떠 있는 조각 연결 성분(226~247행, docstring 에 3DCodeBench 인용), rust/src/score.rs 의 body_count(236행). tests/selftest_model.py 의 떠 있는 조각(82·85행)과 합친 메시(101행) 시험."
+  "구현_근거": "harness/model_check.py 의 merged_check 와 rust/src/score.rs 의 mesh_topology 에서 몸 수·닫힘·오일러 수를 검사. selftest_model.py 의 떠 있는 조각·합친 메시와 selftest_score_topology.py 의 닫힌 구·구멍 난 구·토러스 시험."
  },
  {
   "id": "R-123",

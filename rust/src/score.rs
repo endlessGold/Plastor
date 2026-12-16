@@ -6,7 +6,7 @@ use crate::grid::{iou, Grid3, Mask2};
 use crate::mesh::{load_obj, Mesh};
 use crate::voxel::{project, voxelize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Debug)]
 pub struct Prim {
@@ -233,8 +233,15 @@ pub fn roughness_v2(m: &Mesh, radius: f64) -> f64 {
     num / den.max(1e-12)
 }
 
-/// 몸 수: 같은 자리 정점을 합친 뒤 변을 공유하는 면끼리 이은 조각 수(trimesh split 과 같은 뜻, 면 둘이 공유하는 변만).
-pub fn body_count(m: &Mesh) -> usize {
+struct MeshTopology {
+    bodies: usize,
+    watertight: bool,
+    euler: i64,
+}
+
+/// R-122: 같은 자리 정점을 합치고, 접힌 면과 쓰지 않는 정점은 세지 않는다.
+/// 변마다 면 둘이 붙으면 닫힌 메시다. 오일러 수는 V - E + F 이다.
+fn mesh_topology(m: &Mesh) -> MeshTopology {
     let mut id: HashMap<[i64; 3], usize> = HashMap::new();
     let vid: Vec<usize> = m.v.iter().map(|p| { let k = p.map(|x| (x * 1e8).round() as i64); let n = id.len(); *id.entry(k).or_insert(n) }).collect();
     let nf = m.f.len();
@@ -248,11 +255,15 @@ pub fn body_count(m: &Mesh) -> usize {
     }
     // trimesh 와 같게: 정확히 면 둘이 공유하는 변만 이웃으로 친다(면 셋 이상이 공유하는 비다양체 변은 잇지 않음)
     let mut edge: HashMap<(usize, usize), Vec<usize>> = HashMap::new();
+    let mut used_vertices = HashSet::new();
+    let mut used_faces = Vec::new();
     for (i, f) in m.f.iter().enumerate() {
         let v = [vid[f[0] as usize], vid[f[1] as usize], vid[f[2] as usize]];
         if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] {
             continue;
         }
+        used_vertices.extend(v);
+        used_faces.push(i);
         for (a, b) in [(v[0], v[1]), (v[1], v[2]), (v[2], v[0])] {
             edge.entry(if a < b { (a, b) } else { (b, a) }).or_default().push(i);
         }
@@ -263,15 +274,12 @@ pub fn body_count(m: &Mesh) -> usize {
             par[ri] = rj;
         }
     }
-    let mut roots = std::collections::HashSet::new();
-    for (i, f) in m.f.iter().enumerate() {
-        let v = [vid[f[0] as usize], vid[f[1] as usize], vid[f[2] as usize]];
-        if v[0] == v[1] || v[1] == v[2] || v[0] == v[2] {
-            continue;
-        }
-        roots.insert(find(&mut par, i));
+    let roots: HashSet<_> = used_faces.iter().map(|&i| find(&mut par, i)).collect();
+    MeshTopology {
+        bodies: roots.len(),
+        watertight: !edge.is_empty() && edge.values().all(|faces| faces.len() == 2),
+        euler: used_vertices.len() as i64 - edge.len() as i64 + used_faces.len() as i64,
     }
-    roots.len()
 }
 
 fn cell_points(o: &Grid3<bool>, lo: [f64; 3], voxel: f64) -> Vec<[f64; 3]> {
@@ -366,7 +374,10 @@ pub fn score(fr: &Frame, obj: &str, truth: &BTreeMap<(String, String), Mask2>, p
     } else {
         row["부피"] = json!("UNKNOWN");
     }
-    row["몸_수"] = json!(body_count(&m));
+    let topology = mesh_topology(&m);
+    row["몸_수"] = json!(topology.bodies);
+    row["닫힘"] = json!(topology.watertight);
+    row["오일러"] = json!(topology.euler);
     row["거칠기"] = json!((roughness_v2(&m, 0.03) * 100.0).round() / 100.0);
     row["3/4폭비"] = json!(quarter_ratio(&occ, 12).map(r4));
     // 부위(결과 폴더의 body.obj = 머리, part_<이름>.obj)
