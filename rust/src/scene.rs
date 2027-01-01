@@ -152,15 +152,26 @@ pub fn render_view(prims: &[P], pal: &BTreeMap<&'static str, [f64; 3]>, view: &s
     let tone = [0.72, 0.88, 1.06];
     let mut rgb = vec![[0.0f64; 3]; H * W];
     let mut part_cnt: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
+    let mut row = Vec::with_capacity(prims.len());
     for py in 0..hh {
+        let fy = (py as f64 + 0.5) / s as f64;
+        let z = (GROUND - fy) / PPH;
+        // 높이 항만으로 1을 넘으면 이 줄 어디에서도 만나지 않는다.
+        // 경계(=1)를 포함하고 깊이가 같을 때 먼저 나온 도형이 이기도록 순서를 지킨다.
+        row.clear();
+        for (i, p) in prims.iter().enumerate() {
+            let qz = ((z - p.c[2]) / p.r[2]).powi(2);
+            if qz <= 1.0 {
+                row.push((i, qz));
+            }
+        }
         for px in 0..ww {
-            let (fx, fy) = ((px as f64 + 0.5) / s as f64, (py as f64 + 0.5) / s as f64);
+            let fx = (px as f64 + 0.5) / s as f64;
             let lat = sign * (fx - cx) / PPH;
-            let z = (GROUND - fy) / PPH;
             let mut best: Option<(f64, usize, [f64; 3])> = None;
-            for (i, p) in prims.iter().enumerate() {
-                let (a, b, ra, rb) = (p.c[la], p.c[2], p.r[la], p.r[2]);
-                let q = ((lat - a) / ra).powi(2) + ((z - b) / rb).powi(2);
+            for &(i, qz) in &row {
+                let p = &prims[i];
+                let q = ((lat - p.c[la]) / p.r[la]).powi(2) + qz;
                 if q > 1.0 {
                     continue;
                 }
